@@ -1,0 +1,29 @@
+# Python caches and local tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local editor and environment files
+.vscode/
+.idea/
+.venv/
+venv/
+env/
+
+# Generated builds and packaged executables
+release/
+build/
+dist/
+*.egg-info/
+
+# Generated verification/process output
+teacher/*_output.txt
+teacher/_verify_result.txt
+
+# OS metadata
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dice Detective — Case File</title>
+<style>
+:root{
+  --paper:#F2F4F1;
+  --panel:#E9EDE8;
+  --ink:#14232B;
+  --ink2:#4C5C64;
+  --ink3:#7B8890;
+  --rule:#C8D1CA;
+  --grid:#DEE4DE;
+  --red:#A8321F;
+  --red-bg:#F1DFDA;
+  --yellow:#E8C43A;
+  --yellow-bg:rgba(232,196,58,.42);
+  --font-display:"Bahnschrift","Segoe UI Semibold","Segoe UI",sans-serif;
+  --font-body:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+  --font-mono:"Consolas","Cascadia Mono","Courier New",monospace;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:var(--font-body);
+  font-size:15px;
+  line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+/* faint graph paper — the only texture in the design */
+body::before{
+  content:"";
+  position:fixed;inset:0;
+  pointer-events:none;
+  background-image:
+    linear-gradient(to right,var(--grid) 1px,transparent 1px),
+    linear-gradient(to bottom,var(--grid) 1px,transparent 1px);
+  background-size:28px 28px;
+  opacity:.34;
+  z-index:0;
+}
+.wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 26px 64px}
+
+/* ---------- masthead ---------- */
+.masthead{
+  display:flex;align-items:baseline;justify-content:space-between;
+  gap:18px;padding:16px 0 13px;
+  border-bottom:1px solid var(--ink);
+}
+.mast-left{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mast-title{
+  font-family:var(--font-display);
+  font-size:19px;letter-spacing:.06em;text-transform:uppercase;
+  margin:0;font-weight:600;
+}
+.mast-sub{
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--ink3);
+}
+.mast-right{
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink2);white-space:nowrap;
+}
+
+/* ---------- stage strip ---------- */
+.stages{display:flex;gap:0;border-bottom:1px solid var(--rule);margin-bottom:0;flex-wrap:wrap}
+.stage-btn{
+  appearance:none;background:none;border:0;border-bottom:2px solid transparent;
+  padding:11px 16px 9px;margin-bottom:-1px;cursor:pointer;
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--ink3);display:flex;align-items:center;gap:8px;
+}
+.stage-btn:first-child{padding-left:0}
+.stage-btn:hover{color:var(--ink)}
+.stage-btn[aria-current="true"]{color:var(--ink);border-bottom-color:var(--red)}
+.stage-btn:disabled{color:var(--ink3);opacity:.45;cursor:not-allowed}
+.stage-btn:disabled:hover{color:var(--ink3)}
+.stage-btn .done-dot{
+  width:6px;height:6px;background:var(--red);border-radius:50%;display:none;
+}
+.stage-btn[data-done="true"] .done-dot{display:block}
+
+/* ---------- layout ---------- */
+.shell{display:grid;grid-template-columns:312px minmax(0,1fr);align-items:start}
+.rail{
+  border-right:1px solid var(--rule);
+  padding:24px 22px 40px 0;
+  position:sticky;top:0;
+}
+.work{padding:26px 0 0 32px;min-width:0}
+
+/* ---------- rail blocks ---------- */
+.block{padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--rule)}
+.block:last-of-type{border-bottom:0}
+.locked{opacity:.42;pointer-events:none}
+.block-title{
+  font-family:var(--font-display);font-size:13px;letter-spacing:.09em;
+  text-transform:uppercase;margin:0 0 3px;font-weight:600;
+}
+.block-note{font-size:12.5px;color:var(--ink2);margin:0 0 13px;line-height:1.5}
+.block.locked{opacity:.42;pointer-events:none}
+
+/* die weight steppers */
+.die-rows{display:flex;flex-direction:column;gap:5px}
+.die-head{
+  display:grid;grid-template-columns:26px 26px 30px 26px;gap:4px;
+  font-family:var(--font-mono);font-size:9.5px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--ink3);margin-bottom:1px;
+}
+.die-head span:nth-child(3){text-align:right}
+.die-row{display:grid;grid-template-columns:26px 26px 30px 26px;align-items:center;gap:4px}
+.die-face{
+  font-family:var(--font-mono);font-size:11.5px;color:var(--ink3);
+  text-align:center;border:1px solid var(--rule);padding:2px 0;
+}
+.step{
+  appearance:none;background:var(--paper);border:1px solid var(--rule);
+  color:var(--ink);font-family:var(--font-mono);font-size:14px;line-height:1;
+  padding:5px 0;cursor:pointer;
+}
+.step:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.step:disabled{color:var(--ink3);cursor:not-allowed;background:var(--paper)}
+.step:disabled:hover{background:var(--paper);color:var(--ink3);border-color:var(--rule)}
+.die-val{
+  font-family:var(--font-display);font-size:18px;font-weight:600;text-align:right;
+  font-variant-numeric:tabular-nums;color:var(--ink);
+}
+
+/* segmented controls */
+.seg{display:grid;grid-auto-flow:column;gap:4px}
+.seg button{
+  appearance:none;background:var(--paper);border:1px solid var(--rule);
+  padding:7px 0;cursor:pointer;
+  font-family:var(--font-mono);font-size:12.5px;color:var(--ink2);
+}
+.seg button:hover{border-color:var(--ink2);color:var(--ink)}
+.seg button[aria-pressed="true"]{
+  background:var(--ink);border-color:var(--ink);color:var(--paper);
+}
+
+/* ---------- buttons ---------- */
+.btn{
+  appearance:none;border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+  font-family:var(--font-body);font-size:13.5px;font-weight:600;
+  padding:10px 20px;cursor:pointer;letter-spacing:.01em;
+}
+.btn:hover{background:#20343E;border-color:#20343E}
+.btn:disabled{background:var(--panel);border-color:var(--rule);color:var(--ink3);cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.ghost:hover{background:var(--ink);color:var(--paper)}
+.btn.block-btn{width:100%;margin-top:4px}
+.quiet{
+  appearance:none;background:none;border:0;padding:0;cursor:pointer;
+  font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink3);text-align:left;
+}
+.quiet:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+/* ---------- work area ---------- */
+.lede{max-width:62ch}
+.kicker{
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--red);margin:0 0 8px;
+}
+h2{
+  font-family:var(--font-display);font-size:30px;line-height:1.18;
+  letter-spacing:.005em;margin:0 0 12px;font-weight:600;max-width:22ch;
+}
+p{max-width:64ch}
+.muted{color:var(--ink2)}
+.small{font-size:13px}
+
+/* ---------- chart ---------- */
+.chart-frame{margin:30px 0 0;border-top:1px solid var(--ink);padding-top:12px;position:relative;max-width:720px}
+.chart-cap{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink2);margin-bottom:26px;
+}
+.chart{position:relative;display:block;height:auto}
+.plot{
+  position:relative;display:grid;grid-template-columns:repeat(6,1fr);
+  gap:14px;height:196px;border-bottom:1px solid var(--rule);
+}
+.bar-area{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.bar{
+  width:72%;max-width:66px;flex:0 0 auto;background:var(--ink);
+  transition:height .42s cubic-bezier(.2,.7,.3,1),background-color .2s;
+}.bar.out{background:var(--red)}
+.col-count{
+  font-family:var(--font-mono);font-size:12.5px;
+  font-variant-numeric:tabular-nums;color:var(--ink);margin-bottom:5px;
+  background:var(--paper);padding:0 4px;
+}
+.labels{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:9px}
+.lab{display:flex;flex-direction:column;align-items:center;gap:2px}
+.lab.called .col-face{color:var(--red);font-weight:700}
+.bar-area.called{box-shadow:inset 0 -2px 0 var(--red)}
+.col-face{font-family:var(--font-mono);font-size:12.5px;color:var(--ink2)}
+.col-gap{
+  font-family:var(--font-mono);font-size:10.5px;
+  font-variant-numeric:tabular-nums;color:var(--ink3);height:14px;
+}
+.col-gap.out{color:var(--red);font-weight:700}
+.expect-line{
+  position:absolute;left:0;right:0;border-top:1px dashed var(--ink2);
+  z-index:1;pointer-events:none;
+}
+.flag{
+  appearance:none;background:var(--paper);border:1px solid var(--rule);
+  width:100%;padding:11px 0;cursor:pointer;
+  font-family:var(--font-mono);font-size:10.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink3);
+}
+.flag:hover{border-color:var(--ink);color:var(--ink)}
+.flag[aria-pressed="true"]{background:var(--yellow-bg);border-color:#A98F16;color:var(--ink);font-weight:700}
+.flag:disabled{cursor:default}
+.flag-wrap{width:100%;display:flex;flex-direction:column;justify-content:flex-start}
+
+/* ---------- verdict ---------- */
+.verdict{
+  margin:26px 0 0;padding:16px 18px;border-left:3px solid var(--ink);
+  background:var(--panel);max-width:720px;
+}
+.verdict.bad{border-left-color:var(--red);background:var(--red-bg)}
+.verdict-head{font-family:var(--font-display);font-size:17px;margin:0 0 4px;font-weight:600}
+.verdict-body{margin:0;font-size:13.5px;color:var(--ink2);max-width:58ch}
+.stamp{
+  display:inline-block;font-family:var(--font-mono);font-size:11px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--red);border:2px solid var(--red);
+  padding:2px 8px;transform:rotate(-5deg);margin-left:10px;
+  animation:stamp .34s cubic-bezier(.2,.9,.3,1.4) both;
+}
+@keyframes stamp{
+  from{opacity:0;transform:rotate(-5deg) scale(1.5)}
+  to{opacity:1;transform:rotate(-5deg) scale(1)}
+}
+.actions{margin-top:22px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hint{font-size:12.5px;color:var(--ink3);font-family:var(--font-mono)}
+
+/* ---------- code drawer ---------- */
+.code{
+  margin:34px 0 0;border:1px solid var(--rule);background:var(--panel);
+  max-width:720px;
+}
+.code-toggle{
+  appearance:none;background:none;border:0;width:100%;text-align:left;
+  padding:9px 14px;cursor:pointer;display:flex;justify-content:space-between;
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink2);
+}
+.code-toggle:hover{color:var(--ink)}
+.code-body{
+  margin:0;padding:12px 14px 15px;background:#E2E7E1;
+  border-top:1px solid var(--rule);
+  font-family:var(--font-mono);font-size:12px;line-height:1.75;
+  overflow-x:auto;color:var(--ink2);
+}
+.code-body .ln{display:block;padding:0 4px;transition:background-color .5s}
+.code-body .cmt{color:var(--ink3)}
+.code-body .kw{color:var(--ink);font-weight:700}
+.code-body .flash{background:var(--yellow-bg);transition:background-color .05s}
+
+/* ---------- case files ---------- */
+.files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:26px;max-width:900px}
+.file{border:1px solid var(--rule);background:var(--paper);position:relative}
+.file-head{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:9px 12px;border-bottom:1px solid var(--rule);
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+}
+.file-id{font-weight:700}
+.file-meta{color:var(--ink3);letter-spacing:.04em}
+.file-rows{padding:6px 0}
+.file-row{
+  display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:2px 8px;
+}
+.ev{
+  appearance:none;border:0;background:none;width:100%;text-align:left;
+  font-family:var(--font-mono);font-size:12.5px;font-variant-numeric:tabular-nums;
+  color:var(--ink);padding:3px 5px;cursor:default;
+}
+.ev:disabled{cursor:default}
+.file.picking .ev{cursor:pointer}
+.file.picking .ev:hover{background:var(--panel)}
+.ev.picked{background:var(--yellow-bg);font-weight:700}
+.ev.off{color:var(--red)}
+.file-ask{padding:9px 12px 0;font-size:12px;color:var(--ink2);line-height:1.45;min-height:36px}
+.file-actions{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:8px 12px 12px}
+.file-actions button{
+  appearance:none;background:var(--paper);border:1px solid var(--rule);
+  font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;
+  text-transform:uppercase;padding:7px 0;cursor:pointer;color:var(--ink2);
+}
+.file-actions button:hover{border-color:var(--ink);color:var(--ink)}
+.file-actions button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.file-actions button:disabled{cursor:not-allowed;opacity:.5}
+.file-result{
+  margin:0;padding:10px 12px 12px;border-top:1px solid var(--rule);
+  font-size:12.5px;line-height:1.5;background:var(--panel);
+}
+.file-result.ok{border-top-color:var(--ink)}
+.file-result.no{background:var(--red-bg)}
+.file-result strong{font-family:var(--font-display);letter-spacing:.04em}
+
+/* ---------- twist ---------- */
+.options{display:flex;flex-direction:column;gap:8px;margin:24px 0 0;max-width:520px}
+.opt{
+  appearance:none;text-align:left;background:var(--paper);border:1px solid var(--rule);
+  padding:12px 16px;cursor:pointer;font-family:var(--font-body);font-size:14px;color:var(--ink);
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+}
+.opt:hover{border-color:var(--ink)}
+.opt[aria-pressed="true"]{border-color:var(--ink);background:var(--panel)}
+.opt[data-state="right"]{border-color:var(--ink);background:var(--panel)}
+.opt[data-state="wrong"]{border-color:var(--red);background:var(--red-bg)}
+.opt-tag{font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase}
+.opt-tag.r{color:var(--ink)}
+.opt-tag.w{color:var(--red)}
+
+.closing{
+  margin-top:34px;padding-top:18px;border-top:1px solid var(--ink);max-width:720px;
+}
+.closing p{
+  font-family:var(--font-display);font-size:21px;line-height:1.42;margin:0;max-width:42ch;
+}
+.closing p.note{
+  font-family:var(--font-body);font-size:13px;line-height:1.6;margin-top:14px;
+  color:var(--ink2);max-width:58ch;
+}
+.prev{
+  margin:0 0 14px;font-family:var(--font-mono);font-size:11.5px;letter-spacing:.03em;
+  color:var(--ink3);
+}
+.prev b{color:var(--red);font-weight:700}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .rail{border-right:0;border-bottom:1px solid var(--ink);padding:20px 0 22px;position:static}
+  .work{padding:24px 0 0}
+  .files{grid-template-columns:1fr}
+  .die-rows{display:grid;grid-template-columns:1fr 1fr;gap:5px 18px}
+  .die-head{display:none}
+  h2{font-size:25px}
+}
+@media (max-width:620px){
+  .mast-sub{display:none}
+  .masthead{flex-direction:column;gap:6px;align-items:flex-start}
+}
+@media (max-width:560px){
+  .wrap{padding:0 16px 48px}
+  .chart{gap:7px}
+  .plot{gap:7px;height:170px}
+  .labels{gap:7px}
+  .die-rows{grid-template-columns:1fr}
+  .masthead{flex-direction:column;gap:6px;align-items:flex-start}
+  .stage-btn{padding:10px 9px 8px;font-size:10px;letter-spacing:.06em}
+  h2{font-size:22px;max-width:none}
+  .lede p{max-width:none}
+  .files{grid-template-columns:minmax(0,1fr)}
+  .file-row{grid-template-columns:34px minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.001s !important;transition-duration:.001s !important}
+}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="mast-left">
+      <h1 class="mast-title">Dice Detective</h1>
+      <span class="mast-sub">Case file · probability &amp; evidence</span>
+    </div>
+    <div class="mast-right" id="status">P6 · 40 min</div>
+  </header>
+
+  <nav class="stages" aria-label="Lesson stages">
+    <button class="stage-btn" data-stage="1" aria-current="true"><span class="done-dot"></span>Set up</button>
+    <button class="stage-btn" data-stage="2"><span class="done-dot"></span>Guess &amp; run</button>
+    <button class="stage-btn" data-stage="3"><span class="done-dot"></span>Case files</button>
+    <button class="stage-btn" data-stage="4"><span class="done-dot"></span>One more file</button>
+  </nav>
+
+  <div class="shell">
+
+    <!-- ============ RAIL ============ -->
+    <aside class="rail">
+
+      <section class="block" id="blk-weights">
+        <h2 class="block-title">The die's character</h2>
+        <p class="block-note">Six weights. All 1s means every face is equally likely. Raise one and that face starts to win.</p>
+        <div class="die-rows" id="dieRows"></div>
+      </section>
+
+      <section class="block" id="blk-n">
+        <h2 class="block-title">Evidence</h2>
+        <p class="block-note">How many times do you roll before deciding?</p>
+        <div class="seg" id="segN">
+          <button data-n="30">30</button>
+          <button data-n="60">60</button>
+          <button data-n="300" aria-pressed="true">300</button>
+          <button data-n="600">600</button>
+        </div>
+      </section>
+
+      <section class="block" id="blk-tol">
+        <h2 class="block-title">How strict</h2>
+        <p class="block-note">A face is "off" when it lands this far from what a fair die would give.</p>
+        <div class="seg" id="segTol">
+          <button data-tol="0.30">30%</button>
+          <button data-tol="0.40" aria-pressed="true">40%</button>
+          <button data-tol="0.50">50%</button>
+        </div>
+      </section>
+
+      <button class="quiet" id="railReset">Reset to a fair die</button>
+
+    </aside>
+
+    <!-- ============ WORK ============ -->
+    <main class="work">
+
+      <!-- ---------- STAGE 1 ---------- -->
+      <section class="stage-panel" id="stage-1">
+        <p class="kicker">Stage one</p>
+        <h2>Two dice look the same. One of them is loaded.</h2>
+        <div class="lede">
+          <p class="muted">You cannot see the difference, and ten rolls won't tell you either. So we build a die whose unfairness is written down as six numbers — then let the numbers show it.</p>
+          <p class="muted">Set the six weights on the left. All 1s is a fair die. Change one to 5 and that face will come up roughly five times as often.</p>
+        </div>
+        <div class="actions">
+          <button class="btn" id="toGuess">Lock it in</button>
+          <span class="hint">Next: guess before you run</span>
+        </div>
+        <div class="code">
+          <button class="code-toggle" aria-expanded="false">Show the code <span>▾</span></button>
+          <pre class="code-body" hidden></pre>
+        </div>
+      </section>
+
+      <!-- ---------- STAGE 2 ---------- -->
+      <section class="stage-panel" id="stage-2" hidden>
+        <p class="kicker">Stage two</p>
+        <h2>Guess first. Then run it.</h2>
+        <div class="lede">
+          <p class="muted" id="stage2Lede">Tap the face you think will show up most. Only then can you run the experiment.</p>
+        </div>
+
+        <div class="chart-frame">
+          <div class="chart-cap">
+            <span>Times each face came up</span>
+            <span id="capExpect"></span>
+          </div>
+          <div class="chart" id="chart"></div>
+        </div>
+
+        <div class="verdict" id="verdict" role="status" aria-live="polite" hidden>
+          <p class="verdict-head" id="verdictHead">—</p>
+          <p class="verdict-body" id="verdictBody">—</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="runBtn" disabled>Run the experiment</button>
+          <button class="btn ghost" id="toFiles" hidden>Open the case files</button>
+          <span class="hint" id="runHint">Pick a face above to unlock</span>
+        </div>
+
+        <div class="code">
+          <button class="code-toggle" aria-expanded="false">Show the code <span>▾</span></button>
+          <pre class="code-body" hidden></pre>
+        </div>
+      </section>
+
+      <!-- ---------- STAGE 3 ---------- -->
+      <section class="stage-panel" id="stage-3" hidden>
+        <p class="kicker">Stage three</p>
+        <h2>Three files came in. Judge each one.</h2>
+        <div class="lede">
+          <p class="muted">Each file is a record of rolls from an unknown die. Pick a verdict, then tap the two numbers you would show the class. The rule is the same one you used: a face is off when it lands more than 40% away from expected.</p>
+        </div>
+
+        <div class="files" id="files"></div>
+
+        <div class="actions">
+          <button class="btn" id="toTwist" disabled>Seal these files</button>
+          <span class="hint" id="filesHint">0 of 3 judged</span>
+        </div>
+
+        <div class="code">
+          <button class="code-toggle" aria-expanded="false">Show the code <span>▾</span></button>
+          <pre class="code-body" hidden></pre>
+        </div>
+      </section>
+
+      <!-- ---------- STAGE 4 ---------- -->
+      <section class="stage-panel" id="stage-4" hidden>
+        <p class="kicker">Stage four</p>
+        <h2>A fourth file just arrived. It comes from a fair die.</h2>
+        <div class="lede">
+          <p class="muted">Run your rule on it before you read any further.</p>
+        </div>
+
+        <div class="chart-frame">
+          <div class="chart-cap">
+            <span>File D — rolls from a die we know is fair</span>
+            <span id="capExpect4"></span>
+          </div>
+          <div class="chart" id="chart4"></div>
+        </div>
+
+        <p class="prev" id="prevVerdict" hidden></p>
+
+        <div class="verdict" id="verdict4" role="status" aria-live="polite" hidden>
+          <p class="verdict-head" id="verdictHead4">—</p>
+          <p class="verdict-body" id="verdictBody4">—</p>
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="rerollBtn">Roll a fair die 300 times instead</button>
+          <span class="hint" id="rerollHint">Same die. More rolls.</span>
+        </div>
+
+        <div id="twistQ" hidden>
+          <h2 style="font-size:22px;margin-top:38px;max-width:30ch">The die never changed. So what did?</h2>
+          <div class="options" id="options">
+            <button class="opt" data-key="die">The die <span class="opt-tag"></span></button>
+            <button class="opt" data-key="evidence">The amount of evidence <span class="opt-tag"></span></button>
+            <button class="opt" data-key="rule">The rule <span class="opt-tag"></span></button>
+          </div>
+          <div class="verdict" id="twistFeedback" role="status" aria-live="polite" hidden>
+            <p class="verdict-head" id="twistHead">—</p>
+            <p class="verdict-body" id="twistBody">—</p>
+          </div>
+          <div class="closing" id="closing" hidden>
+            <p>A rule is only as good as the evidence behind it.</p>
+            <p class="note">This page mirrors dice_lab.py and dice_detective.py. Open any code drawer to see the exact lines your changes touch.</p>
+          </div>
+        </div>
+
+        <div class="code">
+          <button class="code-toggle" aria-expanded="false">Show the code <span>▾</span></button>
+          <pre class="code-body" hidden></pre>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- state ---------- */
+  var S = {
+    stage: 1,
+    weights: [1,1,1,1,1,1],
+    n: 300,
+    tol: 0.40,
+    guess: null,
+    counts: null,
+    ran: false,
+    filesDone: 0,
+    twistAnswered: false
+  };
+
+  /* case files: real records generated by teacher/make_mystery.py */
+  var FILES = {
+    A: {n:300, counts:[46,42,51,57,55,49], loaded:false,
+        why:"Nothing sits far from 50. The biggest gap is 14%, well inside the rule."},
+    B: {n:300, counts:[31,35,32,27,29,146], loaded:true,
+        why:"Face 6 came up 146 times — almost three times the expected 50. The other faces are low because one face took their share."},
+    C: {n:300, counts:[56,53,49,23,59,60], loaded:true,
+        why:"Every face looks normal except face 4: only 23 times. The clue was a short bar, not a tall one."}
+  };
+  var fileState = {
+    A:{verdict:null,picks:[],done:false},
+    B:{verdict:null,picks:[],done:false},
+    C:{verdict:null,picks:[],done:false}
+  };
+  var D = {n:60, counts:[8,6,9,12,8,17], rerolled:false};
+
+  /* ---------- helpers ---------- */
+  function $(id){ return document.getElementById(id); }
+  function pct(v){ return Math.round(v*100) + "%"; }
+  function expectOf(n){ return n/6; }
+
+  function devs(counts, n, tol){
+    var e = expectOf(n);
+    return counts.map(function(c){ return {gap:c-e, rel:(c-e)/e, out:Math.abs(c-e) > e*tol}; });
+  }
+
+  function simulate(weights, n){
+    var total = weights.reduce(function(a,b){return a+b;},0);
+    var cum = [], run = 0;
+    weights.forEach(function(w){ run += w; cum.push(run); });
+    var out = [0,0,0,0,0,0];
+    for(var i=0;i<n;i++){
+      var r = Math.random()*total, f = 0;
+      while(r > cum[f] && f < 5) f++;
+      out[f]++;
+    }
+    return out;
+  }
+
+  function renderChart(el, counts, n, tol, called){
+    var e = expectOf(n), d = devs(counts, n, tol);
+    var maxV = Math.max.apply(null, counts);
+    var scale = Math.max(maxV * 1.14, e * 1.55);
+    var bars = "", labels = "";
+    for(var i = 0; i < 6; i++){
+      var h = counts[i] / scale * 100;
+      var gap = d[i].gap;
+      var sign = gap >= 0 ? "+" : "\u2212";
+      var isCalled = (called !== null && called !== undefined && called === i);
+      bars += '<div class="bar-area' + (isCalled ? ' called' : '') + '">'
+        + '<span class="col-count">' + counts[i] + '</span>'
+        + '<div class="bar' + (d[i].out ? ' out' : '') + '" style="height:' + h.toFixed(2) + '%"></div>'
+        + '</div>';
+      labels += '<div class="lab' + (isCalled ? ' called' : '') + '">'
+        + '<span class="col-face">' + (i + 1) + '</span>'
+        + '<span class="col-gap' + (d[i].out ? ' out' : '') + '">'
+        + sign + Math.abs(Math.round(gap)) + '</span></div>';
+    }
+    el.innerHTML = '<div class="plot">' + bars
+      + '<div class="expect-line" style="bottom:' + (e / scale * 100).toFixed(2) + '%"></div>'
+      + '</div><div class="labels">' + labels + '</div>';
+    return d;
+  }
+
+  /* ---------- rail ---------- */
+  function renderDie(){
+    var rows = '<div class="die-head"><span>face</span><span></span><span>weight</span><span></span></div>';
+    for(var i=0;i<6;i++){
+      rows += '<div class="die-row">'
+        + '<span class="die-face">' + (i+1) + '</span>'
+        + '<button class="step" data-i="' + i + '" data-d="-1" aria-label="lower weight for face ' + (i+1) + '">\u2212</button>'
+        + '<output class="die-val">' + S.weights[i] + '</output>'
+        + '<button class="step" data-i="' + i + '" data-d="1" aria-label="raise weight for face ' + (i+1) + '">+</button>'
+        + '</div>';
+    }
+    $("dieRows").innerHTML = rows;
+    Array.prototype.forEach.call($("dieRows").querySelectorAll(".step"), function(b){
+      var i = +b.dataset.i, d = +b.dataset.d;
+      b.disabled = (d < 0 && S.weights[i] <= 1) || (d > 0 && S.weights[i] >= 6);
+      b.addEventListener("click", function(){
+        S.weights[i] = Math.min(6, Math.max(1, S.weights[i] + d));
+        S.ran = false; S.counts = null;
+        renderDie(); renderCode();
+        resetRun();
+      });
+    });
+  }
+
+  /* ---------- code drawer ---------- */
+  var CODE_KEYS = {};
+  function codeHTML(stage){
+    var w = S.weights.join(", ");
+    var tol = S.tol.toFixed(2);
+    var wLine = 'WEIGHTS = [' + w + ']';
+    var nLine = 'N = ' + S.n;
+    var tolLine = 'TOL = ' + tol;
+    var judge = 'suspect = [f for f in range(1, 7)\n           if abs(counts[f] - expect) > expect * TOL]';
+
+    if(stage === 1 || stage === 2){
+      return '<span class="ln" data-k="w">' + esc(wLine) + '      <span class="cmt"># the die\'s character</span></span>'
+        + '<span class="ln" data-k="n">' + esc(nLine) + '            <span class="cmt"># how much evidence</span></span>'
+        + '<span class="ln" data-k="t">' + esc(tolLine) + '        <span class="cmt"># how strict the rule is</span></span>'
+        + '<span class="ln" data-k="j">' + esc(judge) + '</span>';
+    }
+    if(stage === 3){
+      return '<span class="ln"><span class="kw">with</span> open("mystery_B.csv", encoding="utf-8-sig") <span class="kw">as</span> f:</span>'
+        + '<span class="ln">    rolls = [<span class="kw">int</span>(r[0]) <span class="kw">for</span> r <span class="kw">in</span> list(csv.reader(f))[1:]]</span>'
+        + '<span class="ln" data-k="t">' + esc(tolLine) + '        <span class="cmt"># the same rule, applied to someone else\'s data</span></span>';
+    }
+    return '<span class="ln" data-k="n">' + esc(nLine) + '            <span class="cmt"># 60 rolls is not much evidence</span></span>'
+      + '<span class="ln" data-k="t">' + esc(tolLine) + '        <span class="cmt"># the rule did not change</span></span>'
+      + '<span class="ln" data-k="j">' + esc(judge) + '</span>';
+  }
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+  function renderCode(){
+    Array.prototype.forEach.call(document.querySelectorAll(".stage-panel"), function(panel){
+      var pre = panel.querySelector(".code-body");
+      if(pre) pre.innerHTML = codeHTML(+panel.id.split("-")[1]);
+    });
+  }
+  function flash(key){
+    Array.prototype.forEach.call(document.querySelectorAll('.code-body [data-k="' + key + '"]'), function(el){
+      el.classList.add("flash");
+      setTimeout(function(){ el.classList.remove("flash"); }, 520);
+    });
+  }
+
+  /* ---------- stage 2 : guess & run ---------- */
+  function renderGuessChart(){
+    var el = $("chart"), cols = "", labels = "";
+    for(var i = 0; i < 6; i++){
+      cols += '<div class="flag-wrap"><button class="flag" data-face="' + i + '" aria-pressed="'
+        + (S.guess === i) + '">' + (S.guess === i ? "my call" : "guess") + '</button></div>';
+      labels += '<div class="lab"><span class="col-face">' + (i + 1) + '</span>'
+        + '<span class="col-gap"></span></div>';
+    }
+    el.innerHTML = '<div class="plot">' + cols + '</div><div class="labels">' + labels + '</div>';
+    Array.prototype.forEach.call(el.querySelectorAll(".flag"), function(b){
+      b.addEventListener("click", function(){
+        S.guess = +b.dataset.face;
+        renderGuessChart();
+        $("runBtn").disabled = false;
+        $("runHint").textContent = "Face " + (S.guess + 1) + " is your call";
+      });
+    });
+  }
+
+  function resetRun(){
+    S.ran = false; S.counts = null;
+    $("verdict").hidden = true;
+    $("toFiles").hidden = true;
+    $("runBtn").hidden = false;
+    $("runBtn").disabled = S.guess === null;
+    $("runBtn").textContent = "Run the experiment";
+    if(S.stage === 2) renderGuessChart();
+    if(S.guess !== null) $("runHint").textContent = "Face " + (S.guess+1) + " is your call";
+  }
+
+  function runExperiment(){
+    var counts = simulate(S.weights, S.n);
+    S.counts = counts; S.ran = true;
+    var d = renderChart($("chart"), counts, S.n, S.tol, S.guess);
+    var e = Math.round(expectOf(S.n));
+    $("capExpect").textContent = "expected " + e + " each";
+
+    var out = [];
+    d.forEach(function(x,i){ if(x.out) out.push({face:i+1, high:x.gap>0}); });
+    var v = $("verdict"), head = $("verdictHead"), body = $("verdictBody");
+    v.hidden = false;
+
+    if(out.length === 0){
+      v.classList.remove("bad");
+      head.innerHTML = "Looks fair" + '<span class="stamp">no face off</span>';
+      body.textContent = "Every face landed within " + pct(S.tol) + " of " + e + ". With " + S.n + " rolls, that is what a fair die looks like.";
+    } else {
+      v.classList.add("bad");
+      var names = out.map(function(o){ return "face " + o.face + " (" + (o.high?"high":"low") + ")"; }).join(", ");
+      head.innerHTML = "Something is off" + '<span class="stamp">off the rule</span>';
+      body.textContent = names + ". The rule flags anything further than " + pct(S.tol) + " from " + e + ".";
+    }
+
+    if(S.guess !== null && counts[S.guess] === Math.max.apply(null, counts)){
+      $("runHint").textContent = "Your call was right: face " + (S.guess+1) + " came up most.";
+    } else if(S.guess !== null){
+      $("runHint").textContent = "Your call missed — face " + (S.guess+1) + " did not come up most.";
+    } else {
+      $("runHint").textContent = "";
+    }
+
+    $("runBtn").hidden = true;
+    $("toFiles").hidden = false;
+    $("stage2Lede").textContent = "You called face " + (S.guess + 1) + ". "
+      + S.n + " rolls gave what you see below. The dashed line is what a fair die would average.";
+    flash("j");
+  }
+
+  /* ---------- stage 3 : case files ---------- */
+  function renderFiles(){
+    var host = $("files"), html = "";
+    ["A","B","C"].forEach(function(id){
+      var f = FILES[id], st = fileState[id];
+      var e = expectOf(f.n);
+      var rows = "";
+      for(var i=0;i<6;i++){
+        var rel = (f.counts[i]-e)/e;
+        var offCls = (st.done && Math.abs(rel) > S.tol) ? ' off' : '';
+        rows += '<div class="file-row">'
+          + '<span class="die-face">' + (i+1) + '</span>'
+          + '<button class="ev' + offCls + (st.picks.indexOf(i)>=0?' picked':'') + '"'
+          + ' data-file="' + id + '" data-i="' + i + '"'
+          + (st.verdict && !st.done ? '' : ' disabled') + '>'
+          + f.counts[i] + '</button>'
+          + '</div>';
+      }
+      html += '<article class="file' + (st.verdict && !st.done ? ' picking':'') + '" id="file-' + id + '">'
+        + '<div class="file-head"><span class="file-id">File ' + id + '</span>'
+        + '<span class="file-meta">' + f.n + ' rolls</span></div>'
+        + '<div class="file-rows">' + rows + '</div>'
+        + '<p class="file-ask">' + askText(st) + '</p>';
+
+      if(!st.done){
+        html += '<div class="file-actions">'
+          + '<button data-file="' + id + '" data-v="fair" aria-pressed="' + (st.verdict==="fair") + '"'
+          + (st.verdict ? ' disabled':'') + '>Fair</button>'
+          + '<button data-file="' + id + '" data-v="loaded" aria-pressed="' + (st.verdict==="loaded") + '"'
+          + (st.verdict ? ' disabled':'') + '>Loaded</button>'
+          + '</div>';
+        if(st.verdict){
+          html += '<div class="file-actions" style="grid-template-columns:1fr;padding-top:0">'
+            + '<button data-file="' + id + '" data-submit="1"' + (st.picks.length===2?'':' disabled') + '>Submit verdict</button>'
+            + '</div>';
+        }
+      } else {
+        var ok = st.correct;
+        html += '<p class="file-result ' + (ok?'ok':'no') + '">'
+          + '<strong>' + (ok ? "Correct" : "Not this one") + ' · ' + (st.verdict==="loaded"?"loaded":"fair")
+          + '</strong><br>' + f.why + '</p>';
+      }
+      html += '</article>';
+    });
+    host.innerHTML = html;
+
+    Array.prototype.forEach.call(host.querySelectorAll('button[data-v]'), function(b){
+      b.addEventListener("click", function(){
+        fileState[b.dataset.file].verdict = b.dataset.v;
+        renderFiles();
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll('.ev'), function(b){
+      if(b.disabled) return;
+      b.addEventListener("click", function(){
+        var st = fileState[b.dataset.file], i = +b.dataset.i;
+        var k = st.picks.indexOf(i);
+        if(k >= 0) st.picks.splice(k,1);
+        else if(st.picks.length < 2) st.picks.push(i);
+        renderFiles();
+      });
+    });
+    Array.prototype.forEach.call(host.querySelectorAll('button[data-submit]'), function(b){
+      b.addEventListener("click", function(){
+        var id = b.dataset.file, st = fileState[id], f = FILES[id];
+        var picked = (st.verdict === "loaded") === f.loaded;
+        st.correct = picked;
+        st.done = true;
+        S.filesDone++;
+        $("filesHint").textContent = S.filesDone + " of 3 judged";
+        $("toTwist").disabled = S.filesDone < 3;
+        renderFiles();
+      });
+    });
+  }
+
+  function askText(st){
+    if(st.done) return "Verdict filed.";
+    if(!st.verdict) return "Pick a verdict from the two buttons.";
+    if(st.picks.length < 2) return "Now tap two numbers that support your verdict.";
+    return "Two numbers picked. Submit when you're ready.";
+  }
+
+  /* ---------- stage 4 : twist ---------- */
+  function renderTwist(){
+    var tol = S.tol;
+    var d = renderChart($("chart4"), D.counts, D.n, tol, null);
+    var e = Math.round(expectOf(D.n));
+    $("capExpect4").textContent = "expected " + e + " each";
+
+    var out = [];
+    d.forEach(function(x,i){ if(x.out) out.push("face " + (i+1) + " (" + (x.gap>0?"high":"low") + ")"); });
+    var v = $("verdict4");
+    v.hidden = false;
+    if(out.length){
+      v.classList.add("bad");
+      $("verdictHead4").innerHTML = "Your rule says: loaded" + '<span class="stamp">condemned</span>';
+      var wi = 0;
+      d.forEach(function(x, i){ if(Math.abs(x.rel) > Math.abs(d[wi].rel)) wi = i; });
+      var w = d[wi];
+      $("verdictBody4").textContent = "Face " + (wi + 1) + " came up " + D.counts[wi]
+        + " times against an expected " + Math.round(expectOf(D.n)) + " — "
+        + Math.round(Math.abs(w.rel) * 100) + "% too " + (w.gap > 0 ? "many" : "few")
+        + ". And yet this die is fair.";
+    } else {
+      v.classList.remove("bad");
+      $("verdictHead4").innerHTML = "Your rule says: fair" + '<span class="stamp">cleared</span>';
+      $("verdictBody4").textContent = "With " + D.n + " rolls, nothing fell outside " + pct(tol) + ".";
+    }
+  }
+
+  function reroll(){
+    if(D.rerolled) return;
+    var wasBad = devs(D.counts, D.n, S.tol).some(function(x){ return x.out; });
+    var prevN = D.n;
+    D = {n:300, counts: simulate([1,1,1,1,1,1], 300), rerolled:true};
+    $("rerollBtn").disabled = true;
+    $("rerollHint").textContent = "Same fair die. 300 rolls now.";
+    var pv = $("prevVerdict");
+    pv.hidden = false;
+    pv.innerHTML = "With " + prevN + " rolls your rule said <b>" + (wasBad ? "loaded" : "fair")
+      + "</b>. Now look at the same die with more rolls.";
+    renderTwist();
+    $("twistQ").hidden = false;
+  }
+
+  function answerTwist(key){
+    if(S.twistAnswered) return;
+    S.twistAnswered = true;
+    var right = (key === "evidence");
+    Array.prototype.forEach.call($("options").querySelectorAll(".opt"), function(b){
+      b.disabled = true;
+      b.setAttribute("aria-pressed", b.dataset.key === key ? "true" : "false");
+      if(b.dataset.key === "evidence"){
+        b.dataset.state = "right";
+        b.querySelector(".opt-tag").textContent = "the answer";
+        b.querySelector(".opt-tag").className = "opt-tag r";
+      }
+      if(b.dataset.key === key && !right){
+        b.dataset.state = "wrong";
+        b.querySelector(".opt-tag").textContent = "not this";
+        b.querySelector(".opt-tag").className = "opt-tag w";
+      }
+    });
+    var fb = $("twistFeedback");
+    fb.hidden = false;
+    fb.classList.toggle("bad", !right);
+    $("twistHead").innerHTML = (right ? "Right" : "Not quite") + '<span class="stamp">' + (right ? "filed" : "think again") + '</span>';
+    $("twistBody").textContent = right
+      ? "With only sixty rolls, a fair die can still look loaded. Keep the die, keep the rule — give it 300 rolls and the verdict flips back to fair."
+      : "The die is the same, and the rule is the same. What changed was how many rolls the rule had to work with.";
+    $("closing").hidden = false;
+  }
+
+  /* ---------- stage switching ---------- */
+  function go(n){
+    S.stage = n;
+    for(var i=1;i<=4;i++){
+      $("stage-" + i).hidden = (i !== n);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".stage-btn"), function(b){
+      b.setAttribute("aria-current", (+b.dataset.stage === n) ? "true" : "false");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".stage-btn"), function(b){
+      var s = +b.dataset.stage;
+      var done = (s === 1 && n > 1) || (s === 2 && n > 2) || (s === 3 && n > 3);
+      b.dataset.done = done ? "true" : "false";
+      b.disabled = (s >= 3 && S.filesDone < 3 && s !== n);
+    });
+
+    $("blk-weights").classList.toggle("locked", n >= 3);
+    $("blk-n").classList.toggle("locked", n >= 3);
+    $("blk-tol").classList.toggle("locked", n >= 3);
+    $("railReset").classList.toggle("locked", n >= 3);
+
+    if(n === 2 && !S.ran) { renderGuessChart(); }
+    if(n === 3) { renderFiles(); }
+    if(n === 4) { renderTwist(); }
+    renderCode();
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+
+  /* ---------- wiring ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll(".stage-btn"), function(b){
+    b.addEventListener("click", function(){ go(+b.dataset.stage); });
+  });
+
+  $("toGuess").addEventListener("click", function(){ go(2); });
+
+  Array.prototype.forEach.call($("segN").querySelectorAll("button"), function(b){
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call($("segN").querySelectorAll("button"), function(x){ x.setAttribute("aria-pressed","false"); });
+      b.setAttribute("aria-pressed","true");
+      S.n = +b.dataset.n;
+      S.ran = false; S.counts = null;
+      resetRun(); renderCode(); flash("n");
+    });
+  });
+  Array.prototype.forEach.call($("segTol").querySelectorAll("button"), function(b){
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call($("segTol").querySelectorAll("button"), function(x){ x.setAttribute("aria-pressed","false"); });
+      b.setAttribute("aria-pressed","true");
+      S.tol = +b.dataset.tol;
+      S.ran = false; S.counts = null;
+      resetRun(); renderCode(); flash("t");
+      if(S.stage === 4) renderTwist();
+    });
+  });
+
+  $("railReset").addEventListener("click", function(){
+    S.weights = [1,1,1,1,1,1]; S.n = 300; S.tol = 0.40;
+    Array.prototype.forEach.call($("segN").querySelectorAll("button"), function(x){ x.setAttribute("aria-pressed", x.dataset.n==="300" ? "true":"false"); });
+    Array.prototype.forEach.call($("segTol").querySelectorAll("button"), function(x){ x.setAttribute("aria-pressed", x.dataset.tol==="0.40" ? "true":"false"); });
+    renderDie(); renderCode(); resetRun();
+  });
+
+  $("runBtn").addEventListener("click", runExperiment);
+  $("toFiles").addEventListener("click", function(){ go(3); });
+  $("toTwist").addEventListener("click", function(){ go(4); });
+  $("rerollBtn").addEventListener("click", reroll);
+
+  Array.prototype.forEach.call($("options").querySelectorAll(".opt"), function(b){
+    b.addEventListener("click", function(){ answerTwist(b.dataset.key); });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".code-toggle"), function(t){
+    t.addEventListener("click", function(){
+      var pre = t.parentNode.querySelector(".code-body");
+      var open = pre.hidden;
+      pre.hidden = !open;
+      t.setAttribute("aria-expanded", open ? "true":"false");
+      t.innerHTML = (open ? "Hide the code" : "Show the code") + " <span>" + (open ? "▴" : "▾") + "</span>";
+      if(open) renderCode();
+    });
+  });
+
+  /* ---------- boot ---------- */
+  renderDie();
+  renderCode();
+  renderGuessChart();
+
+  /* open a stage directly: page.html#3 — handy when projecting */
+  var h = parseInt((location.hash || "").replace("#",""), 10);
+  if(h >= 1 && h <= 4) go(h);
+})();
+</script>
+</body>
+</html>
